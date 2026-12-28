@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lock It Your Way - Accountability</title>
+<style>
+  body{font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:#141828;color:#fff;margin:0;padding:24px}
+  .wrap{max-width:520px;margin:0 auto}
+  h1{font-size:26px;margin:0 0 6px} h2{font-size:20px;margin:0 0 6px}
+  p,li{color:#b4bedc;font-size:16px;line-height:1.5}
+  input{font-size:18px;padding:10px;width:100%;box-sizing:border-box;border-radius:8px;border:0;margin:10px 0}
+  button{font-size:17px;padding:11px 18px;border-radius:8px;border:0;background:#4a7cff;color:#fff;margin-right:8px}
+  .card{background:#1f2540;border-radius:12px;padding:16px;margin:14px 0}
+  .warn{color:#ffcf6b}.err{color:#ff8a8a}.muted{color:#7d87a8;font-size:14px}
+  ul{padding-left:18px;margin:6px 0}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Accountability</h1>
+  <p class="muted">Lock It Your Way: daily summaries people chose to share with you.</p>
+  <div id="signin" style="display:none">
+    <p>Sign in with the email address you were added with. We'll email you a sign-in link; no password needed.</p>
+    <input id="email" type="email" placeholder="Your email">
+    <button id="send">Email me a link</button>
+    <p id="sent"></p>
+  </div>
+  <div id="list"></div>
+  <p id="out" style="display:none"><button id="signout">Sign out</button></p>
+</div>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+<script>
+firebase.initializeApp({
+  apiKey: "AIzaSyBVGPN_dpIsXeSJS-2yG2ERy4Yigid2DXA",
+  authDomain: "lock-it-your-way.firebaseapp.com",
+  projectId: "lock-it-your-way"
+});
+const auth = firebase.auth(), db = firebase.firestore();
+const $ = id => document.getElementById(id);
+const PAGE = location.origin + location.pathname;
+const esc = s => String(s == null ? "" : s).replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const mins = m => m >= 60 ? Math.floor(m/60) + "h " + (m%60) + "m" : m + "m";
+const ago = t => { const s = (Date.now()-t)/1000; return s < 120 ? "just now" : s < 7200 ? Math.round(s/60)+" min ago" : s < 172800 ? Math.round(s/3600)+" hours ago" : Math.round(s/86400)+" days ago"; };
+
+$("send").onclick = async () => {
+  const e = $("email").value.trim().toLowerCase();
+  if (!e.includes("@")) return;
+  try {
+    await auth.sendSignInLinkToEmail(e, { url: PAGE + "?e=" + encodeURIComponent(e), handleCodeInApp: true });
+    localStorage.setItem("liywEmail", e);
+    $("sent").textContent = "Sent. Open the email from noreply@lock-it-your-way.firebaseapp.com and tap its link.";
+  } catch (err) { $("sent").className = "err"; $("sent").textContent = err.message; }
+};
+$("signout").onclick = () => auth.signOut().then(() => location.replace(PAGE));
+
+(async () => {
+  if (auth.isSignInWithEmailLink(location.href)) {
+    const q = new URLSearchParams(location.search);
+    let e = q.get("e") || localStorage.getItem("liywEmail") || prompt("Confirm your email");
+    try { await auth.signInWithEmailLink(e, location.href); history.replaceState(null, "", PAGE); }
+    catch (err) { $("list").innerHTML = '<p class="err">That link expired or was already used. Ask for a new one below.</p>'; }
+  }
+  auth.onAuthStateChanged(async u => {
+    if (!u) { $("signin").style.display = "block"; return; }
+    $("out").style.display = "block";
+    try {
+      const snap = await db.collection("partners").doc(u.email.toLowerCase()).collection("shares").get();
+      if (snap.empty) { $("list").innerHTML = "<p>Nobody has shared with " + esc(u.email) + " yet.</p>"; return; }
+      let html = "";
+      snap.forEach(d => {
+        const x = d.data(); let us = {};
+        try { us = JSON.parse(x.usage || "{}"); } catch (e) {}
+        const quiet = x.seen && Date.now() - x.seen > 3 * 3600000;
+        html += '<div class="card"><h2>' + esc(x.name) + '</h2>';
+        html += '<p>' + esc(x.status) + ' · checked in ' + (x.seen ? ago(x.seen) : "never") + '</p>';
+        if (quiet) html += '<p class="warn">⚠ No check-in for over 3 hours.</p>';
+        if (x.alert) html += '<p class="warn">⚠ ' + esc(x.alert) + '</p>';
+        html += '<p><b>Today:</b> ' + mins(us.total || 0) + ' of screen time</p><ul>';
+        (us.top || []).forEach(t => html += '<li>' + esc(t[0]) + ': ' + mins(t[1]) + '</li>');
+        html += '</ul>';
+        if (us.blocked) html += '<p>Blocked tries today: ' + us.blocked + ' (' + esc(us.blockedLast) + ')</p>';
+        html += '</div>';
+      });
+      $("list").innerHTML = html;
+    } catch (err) { $("list").innerHTML = '<p class="err">' + esc(err.message) + '</p>'; }
+  });
+})();
+</script>
+</body>
+</html>

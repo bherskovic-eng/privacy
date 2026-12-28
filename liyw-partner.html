@@ -81,6 +81,7 @@ $("signout").onclick = () => auth.signOut().then(() => location.replace(PAGE));
         html += '<p><b>Today:</b> ' + mins(us.total || 0) + ' of screen time</p><ul>';
         (us.top || []).forEach(t => html += '<li>' + esc(t[0]) + ': ' + mins(t[1]) + '</li>');
         html += '</ul>';
+        if (us.week != null) { let w = '<p><b>This week:</b> ' + mins(us.week); if (us.lastWeek) { const d = us.week - us.lastWeek; w += d < 0 ? ', down ' + mins(-d) + ' from last week' : d > 0 ? ', up ' + mins(d) + ' from last week' : ', same as last week'; } html += w + '</p>'; }
         if (us.blocked) html += '<p>Blocked tries today: ' + us.blocked + ' (' + esc(us.blockedLast) + ')</p>';
         html += '</div>';
       });

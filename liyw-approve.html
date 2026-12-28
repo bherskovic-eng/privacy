@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lock It Your Way - Approve</title>
+<style>
+  body{font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:#141828;color:#fff;margin:0;
+       display:flex;min-height:100vh;align-items:center;justify-content:center;text-align:center;padding:24px}
+  .card{max-width:420px}
+  h1{font-size:26px;margin:0 0 12px}
+  p{color:#b4bedc;font-size:17px;line-height:1.5}
+  input{font-size:18px;padding:10px;width:100%;box-sizing:border-box;border-radius:8px;border:0;margin:12px 0}
+  button{font-size:18px;padding:12px 20px;border-radius:8px;border:0;background:#4a7cff;color:#fff}
+  .ok{color:#8be28b}.err{color:#ff8a8a}
+</style>
+</head>
+<body>
+<div class="card">
+  <h1 id="t">Lock It Your Way</h1>
+  <p id="m">Checking your approval link...</p>
+  <div id="ask" style="display:none">
+    <input id="email" type="email" placeholder="Your parent email">
+    <button id="go">Approve</button>
+  </div>
+</div>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+<script>
+firebase.initializeApp({
+  apiKey: "AIzaSyBVGPN_dpIsXeSJS-2yG2ERy4Yigid2DXA",
+  authDomain: "lock-it-your-way.firebaseapp.com",
+  projectId: "lock-it-your-way"
+});
+const auth = firebase.auth(), db = firebase.firestore();
+const q = new URLSearchParams(location.search);
+const what = q.get("w") || "uninstall";
+const m = document.getElementById("m"), t = document.getElementById("t");
+
+async function approve(email) {
+  try {
+    const cred = await auth.signInWithEmailLink(email, location.href);
+    const until = Date.now() + 10 * 60 * 1000;
+    const field = what === "uninstall" ? "uninstallUntil" : "approveUntil";
+    await db.collection("families").doc(cred.user.uid).set({ [field]: until }, { merge: true });
+    t.textContent = "Approved";
+    m.className = "ok";
+    m.textContent = "Uninstall is unlocked on the tablet for the next 10 minutes. It will lock again by itself.";
+    await auth.signOut();
+  } catch (e) {
+    m.className = "err";
+    m.textContent = (e && e.code === "auth/invalid-action-code")
+      ? "This link was already used or has expired. Ask the tablet to send a new one."
+      : "Couldn't approve: " + (e && e.message ? e.message : e);
+  }
+}
+
+if (!auth.isSignInWithEmailLink(location.href)) {
+  m.textContent = "Open this page from the approval email sent by Lock It Your Way.";
+} else if (q.get("e")) {
+  approve(q.get("e"));
+} else {
+  m.textContent = "Type your parent email to approve.";
+  document.getElementById("ask").style.display = "block";
+  document.getElementById("go").onclick = () => approve(document.getElementById("email").value.trim());
+}
+</script>
+</body>
+</html>

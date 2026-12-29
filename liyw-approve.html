@@ -42,12 +42,15 @@ async function approve(email) {
   try {
     const cred = await auth.signInWithEmailLink(email, location.href);
     const until = Date.now() + 10 * 60 * 1000;
-    const field = what === "uninstall" ? "uninstallUntil" : what === "reset" ? "resetUntil" : "approveUntil";
+    const field = what === "uninstall" ? "uninstallUntil" : what === "reset" ? "resetUntil"
+      : what === "startover" ? "startoverUntil" : "approveUntil";
     await db.collection("families").doc(cred.user.uid).set({ [field]: until }, { merge: true });
     t.textContent = "Approved";
     m.className = "ok";
     m.textContent = what === "reset"
-      ? "PIN reset approved. Go back to the device within 10 minutes and tap \"I tapped the link\" to create new PINs."
+      ? "PIN reset approved. Go back to the device within 10 minutes and tap \"I tapped the link\" to create your new Parent PIN."
+      : what === "startover"
+      ? "Start over approved. Within 10 minutes the device erases its settings and protection and goes back to \"Who's using this device?\". If it's open, tap \"Check now\" there."
       : "Uninstall is unlocked on the tablet for the next 10 minutes. It will lock again by itself.";
     await auth.signOut();
   } catch (e) {
